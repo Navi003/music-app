@@ -11,7 +11,8 @@ You need a Cloudflare account with R2 turned on and an R2 bucket called `my-musi
 
 1. In the [Cloudflare dashboard](https://dash.cloudflare.com), open **Workers & Pages**, select **Create application**, then **GitHub**, and pick this repository.
 2. Name the project `music-app`, exactly like that, and set **Root directory** to `cloud`. Leave the build command empty and the deploy command as `npx wrangler deploy`. Select **Save and Deploy**.
-3. When it has finished, open the `music-app` Worker, go to **Settings**, then **Variables and Secrets**, and select **Add**. Choose the type **Secret**, name it `PASSWORD`, and enter a password of at least 12 characters. Select **Deploy**.
+3. When it has finished, open the `music-app` Worker, go to **Settings**, then **Variables and secrets** at the top of the page, and select **Add**. (The section with the same name under **Builds** is only for the build, and a password there does nothing.) Choose the type **Secret**, name it `PASSWORD`, and enter a password of at least 12 characters. Select **Deploy**.
+   If the build failed, check under **Settings**, **Builds** that **Root directory** is `cloud`, then retry it.
 4. Open the `workers.dev` address shown on the Worker's page, enter the password, and drop some songs in.
 
 After that, every change on the `main` branch goes online by itself.
