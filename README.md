@@ -23,22 +23,51 @@ Songs can be MP3, M4A, AAC, FLAC or WAV, up to 100 MB each, which is the upload 
 
 ## 2. Install the app on an iPhone
 
-You need a Mac with [Xcode](https://apps.apple.com/app/xcode/id497799835) (Expo recommends 27.1) and [Node.js](https://nodejs.org) 22.13 or newer. The app can't run in the App Store's Expo Go, because that supports only older versions.
+The app can't run in the App Store's Expo Go, because that supports only older versions. Your Mac builds it instead.
 
-1. In Xcode, open **Settings**, then **Accounts**, and sign in with your Apple Account.
-2. Connect the iPhone with a cable, unlock it and trust the Mac. Turn on **Developer Mode** on the iPhone under **Settings**, **Privacy & Security**.
-3. In Terminal, from this repository:
+**Prepare the Mac, once**
+
+1. Install [Xcode](https://apps.apple.com/app/xcode/id497799835) (Expo recommends 27.1) and [Node.js](https://nodejs.org) 22.13 or newer.
+2. Open Xcode and accept what it asks. In **Xcode**, **Settings**, **Components**, select **Get** next to iOS if it isn't installed yet. Under **Locations**, choose a version for **Command Line Tools**.
+3. In **Xcode**, **Settings**, **Accounts**, add your Apple Account. A free one is enough.
+
+**Prepare the iPhone, once**
+
+1. Connect it to the Mac with a cable, unlock it and tap **Trust**.
+2. In Xcode, open **Xcode**, **Open Developer Tool**, **Device Hub**, and select the iPhone.
+3. On the iPhone, open **Settings**, **Privacy & Security**, **Developer Mode**. Turn it on, restart, and confirm with **Turn On**.
+
+**Set up the project, once**
+
+1. Open Terminal and run these one at a time:
 
    ```sh
-   cd app
+   git clone https://github.com/Navi003/music-app.git
+   cd music-app/app
    npm install
+   npx expo prebuild -p ios
+   xed ios
+   ```
+
+   If it can't install CocoaPods, install [Homebrew](https://brew.sh), run `brew install cocoapods`, and repeat the last two commands.
+
+2. Xcode opens the project. Click **MyMusic** at the top of the left column, then **MyMusic** under **Targets**, then **Signing & Capabilities**.
+3. Keep **Automatically manage signing** on, and choose your name under **Team**. If Xcode says the bundle identifier isn't available, add a few letters to the end of it.
+
+**Install the app**
+
+1. With the iPhone connected and unlocked, run this in the same Terminal window, and pick the iPhone if asked. The first time takes a while.
+
+   ```sh
    npm run iphone
    ```
 
-4. If it says no signing certificate is available, follow [Expo's signing guide](https://expo.fyi/setup-xcode-signing).
-5. Open the app and enter the website address and password.
+   If macOS asks for your password to use the signing key, enter your Mac password and select **Always Allow**.
 
-With a free Apple Account the app stops opening after 7 days. Run `npm run iphone` again to renew it.
+2. If the iPhone says the developer isn't trusted, open **Settings**, **General**, **VPN & Device Management** on it, select your Apple Account and tap **Trust**.
+3. Open **My Music** and enter your website address and password.
+
+With a free Apple Account the app stops opening after 7 days. Connect the iPhone and run `npm run iphone` again in `music-app/app` to renew it.
 
 For Android, install [Android Studio](https://developer.android.com/studio), connect the phone with USB debugging on, and run `npm run android -- --device --variant release`.
 
