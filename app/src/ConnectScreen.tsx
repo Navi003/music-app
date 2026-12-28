@@ -11,7 +11,7 @@ export function ConnectScreen({ onConnect }: { onConnect: (connection: Connectio
 
   async function submit() {
     const cleaned = cleanAddress(address);
-    if (!cleaned) return setError('Enter the address of your upload website, like my-music.name.workers.dev.');
+    if (!cleaned) return setError('Enter the address of your upload website, like music-app.name.workers.dev.');
     if (!password) return setError('Enter your password.');
     setBusy(true);
     setError('');

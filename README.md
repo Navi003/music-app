@@ -10,8 +10,8 @@ My own music player: add songs on a website, stream them on iPhone and Android.
 You need a Cloudflare account with R2 turned on and an R2 bucket called `my-music`.
 
 1. In the [Cloudflare dashboard](https://dash.cloudflare.com), open **Workers & Pages**, select **Create application**, then **GitHub**, and pick this repository.
-2. Name the project `my-music`, exactly like that, and set **Root directory** to `cloud`. Leave the build command empty and the deploy command as `npx wrangler deploy`. Select **Save and Deploy**.
-3. When it has finished, open the `my-music` Worker, go to **Settings**, then **Variables and Secrets**, and select **Add**. Choose the type **Secret**, name it `PASSWORD`, and enter a password of at least 12 characters. Select **Deploy**.
+2. Name the project `music-app`, exactly like that, and set **Root directory** to `cloud`. Leave the build command empty and the deploy command as `npx wrangler deploy`. Select **Save and Deploy**.
+3. When it has finished, open the `music-app` Worker, go to **Settings**, then **Variables and Secrets**, and select **Add**. Choose the type **Secret**, name it `PASSWORD`, and enter a password of at least 12 characters. Select **Deploy**.
 4. Open the `workers.dev` address shown on the Worker's page, enter the password, and drop some songs in.
 
 After that, every change on the `main` branch goes online by itself.

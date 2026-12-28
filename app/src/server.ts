@@ -15,7 +15,7 @@ export interface Song {
 }
 
 export interface Connection {
-  /** For example https://my-music.example.workers.dev */
+  /** For example https://music-app.example.workers.dev */
   address: string;
   password: string;
 }
