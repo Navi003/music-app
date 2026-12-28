@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>My Music</title>
+    <link rel="icon" href="icon.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="main.js"></script>
+  </head>
+  <body>
+    <main id="sign-in" class="sign-in" hidden>
+      <h1>My Music</h1>
+      <form id="sign-in-form">
+        <label for="password">Password</label>
+        <input id="password" type="password" autocomplete="current-password" required />
+        <button class="primary">Open library</button>
+        <p id="sign-in-error" class="error" role="alert"></p>
+      </form>
+    </main>
+
+    <main id="library" class="library" hidden>
+      <header>
+        <h1>My Music</h1>
+        <p id="summary" class="muted"></p>
+        <button id="sign-out" class="quiet">Sign out</button>
+      </header>
+
+      <section class="add" aria-label="Add music">
+        <p class="add-title">Drop songs or folders anywhere on this page</p>
+        <p class="muted">MP3, M4A, AAC, FLAC or WAV, up to 100 MB each</p>
+        <div class="add-buttons">
+          <button id="pick-files" class="primary">Choose songs</button>
+          <button id="pick-folder">Choose a folder</button>
+        </div>
+        <input id="files" type="file" multiple accept=".mp3,.m4a,.aac,.flac,.wav" hidden />
+        <input id="folder" type="file" webkitdirectory hidden />
+      </section>
+
+      <section id="uploads" class="uploads" hidden aria-label="Uploads">
+        <div class="uploads-head">
+          <p id="uploads-status" role="status"></p>
+          <button id="uploads-retry" hidden>Try failed songs again</button>
+          <button id="uploads-close" class="quiet" hidden>Close</button>
+        </div>
+        <progress id="uploads-progress" max="1" value="0" aria-label="Upload progress"></progress>
+        <ul id="uploads-problems"></ul>
+      </section>
+
+      <div class="search">
+        <input id="search" type="search" placeholder="Search songs, artists or albums" aria-label="Search your library" />
+      </div>
+      <p id="message" class="error" role="alert"></p>
+      <p id="empty" class="muted empty" hidden></p>
+      <ul id="songs" class="songs"></ul>
+    </main>
+
+    <audio id="player" controls hidden></audio>
+    <div id="drop" class="drop" hidden><p>Drop to add to your library</p></div>
+
+    <dialog id="edit">
+      <form id="edit-form" method="dialog">
+        <h2>Edit details</h2>
+        <label for="edit-title">Title</label>
+        <input id="edit-title" required maxlength="200" />
+        <label for="edit-artist">Artist</label>
+        <input id="edit-artist" maxlength="200" />
+        <label for="edit-album">Album</label>
+        <input id="edit-album" maxlength="200" />
+        <p id="edit-error" class="error" role="alert"></p>
+        <div class="dialog-buttons">
+          <button type="button" id="edit-cancel">Cancel</button>
+          <button class="primary">Save details</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

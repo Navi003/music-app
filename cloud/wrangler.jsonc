@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "my-music",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "build": { "command": "npm run build", "watch_dir": "web" },
+  "assets": {
+    "directory": "public",
+    "run_worker_first": ["/api/*", "/media/*"]
+  },
+  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "my-music" }],
+  "observability": { "enabled": true }
+}
