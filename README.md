@@ -3,7 +3,7 @@
 My own music player: add songs on a website, stream them on iPhone and Android.
 
 - `cloud/` is the upload website and the server behind it. It runs on Cloudflare Workers and keeps the songs in Cloudflare R2.
-- `app/` is the phone app, built with React Native and Expo.
+- `app/` is the phone app, built with React Native and Expo. It has playlists, liked songs, search and a play queue. Playlists are kept on the server, so they survive reinstalling the app.
 
 ## 1. Put the website online
 
@@ -68,6 +68,18 @@ The app can't run in the App Store's Expo Go, because that supports only older v
 3. Open **My Music** and enter your website address and password.
 
 With a free Apple Account the app stops opening after 7 days. Connect the iPhone and run `npm run iphone` again in `music-app/app` to renew it.
+
+**Update the app later**
+
+Connect the iPhone, unlock it, and run these in Terminal:
+
+```sh
+cd ~/music-app
+git pull
+cd app
+npm install
+npm run iphone
+```
 
 For Android, install [Android Studio](https://developer.android.com/studio), connect the phone with USB debugging on, and run `npm run android -- --device --variant release`.
 

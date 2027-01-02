@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput } from 'react-native';
-import { cleanAddress, type Connection } from './server';
-import { colors } from './theme';
+import { cleanAddress, type Connection } from '../server';
+import { colors } from '../theme';
 
 export function ConnectScreen({ onConnect }: { onConnect: (connection: Connection) => Promise<void> }) {
   const [address, setAddress] = useState('');

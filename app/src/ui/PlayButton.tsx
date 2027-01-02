@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { ActivityIndicator, Pressable, type StyleProp, type ViewStyle } from 'react-native';
-import { engine, usePlayer } from './player';
+import { engine, usePlayer } from '../player';
 
 export function PlayButton({ size, color, style }: { size: number; color: string; style?: StyleProp<ViewStyle> }) {
   const playing = usePlayer((state) => state.playing);

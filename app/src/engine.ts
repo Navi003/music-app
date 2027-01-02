@@ -8,8 +8,18 @@ import type { Song } from './server';
 
 export type Repeat = 'off' | 'all' | 'one';
 
+export interface QueueItem {
+  song: Song;
+  /** Added to the queue by hand, so it plays before the rest and survives shuffling. */
+  queued: boolean;
+}
+
 export interface PlayerState {
   song: Song | null;
+  /** Where the music was started, such as a playlist's name. */
+  from: string;
+  /** What plays after this song, as far as it has been worked out. */
+  upcoming: QueueItem[];
   playing: boolean;
   buffering: boolean;
   position: number;
@@ -34,6 +44,8 @@ const LOADING_TIMEOUT_MS = 25_000;
 export class Engine {
   state: PlayerState = {
     song: null,
+    from: '',
+    upcoming: [],
     playing: false,
     buffering: false,
     position: 0,
@@ -47,8 +59,10 @@ export class Engine {
   private playlist: AudioPlaylist | null = null;
   private subscriptions: { remove(): void }[] = [];
   /** The songs handed to the phone, in the same order as in `playlist`. */
-  private loaded: Song[] = [];
+  private loaded: QueueItem[] = [];
   private index = 0;
+  /** The last song that came from `source`. Playback goes on from there after queued songs. */
+  private anchor: Song | null = null;
   /** The songs as the person saw them when they pressed play. */
   private source: Song[] = [];
   /** `source`, shuffled if shuffle is on. */
@@ -69,16 +83,43 @@ export class Engine {
   };
   getState = (): PlayerState => this.state;
 
-  /** Plays `song`, then the rest of `songs`. */
-  play(songs: Song[], song: Song): void {
+  /** Plays `song`, then the rest of `songs`. Songs queued by hand stay next in line. */
+  play(songs: Song[], song: Song, from = ''): void {
     this.source = songs;
-    this.start(song);
+    this.update({ from });
+    this.start({ song, queued: false });
   }
 
-  playShuffled(songs: Song[]): void {
+  playShuffled(songs: Song[], from = ''): void {
     if (songs.length === 0) return;
     this.update({ shuffle: true });
-    this.play(songs, songs[Math.floor(this.random() * songs.length)]);
+    this.play(songs, songs[Math.floor(this.random() * songs.length)], from);
+  }
+
+  /** Plays `song` right after the current one. */
+  playNext(song: Song): void {
+    this.enqueue(song, 0);
+  }
+
+  /** Plays `song` after the current one and everything else queued by hand. */
+  addToQueue(song: Song): void {
+    this.enqueue(song, this.queuedByHand().length);
+  }
+
+  /** `position` counts from the next song, as in `state.upcoming`. */
+  removeUpcoming(position: number): void {
+    const upcoming = this.state.upcoming.filter((_, i) => i !== position);
+    this.replaceUpcoming(upcoming);
+    this.topUp();
+  }
+
+  clearQueue(): void {
+    this.replaceUpcoming(this.state.upcoming.filter((item) => !item.queued));
+    this.topUp();
+  }
+
+  skipToUpcoming(position: number): void {
+    if (position < this.state.upcoming.length) this.goTo(this.index + 1 + position);
   }
 
   toggle(): void {
@@ -88,7 +129,7 @@ export class Engine {
       this.update({ playing: false });
       this.playlist.pause();
     } else if (this.finished || this.state.error) {
-      this.start(this.finished ? this.order[0] : song);
+      this.start(this.finished && this.order[0] ? { song: this.order[0], queued: false } : this.loaded[this.index]);
     } else {
       this.update({ playing: true });
       this.playlist.play();
@@ -101,8 +142,13 @@ export class Engine {
   }
 
   previous(): void {
-    if (this.index === 0 || this.state.position > RESTART_AFTER_SECONDS) this.seek(0);
-    else this.goTo(this.index - 1);
+    if (this.state.position > RESTART_AFTER_SECONDS) return this.seek(0);
+    if (this.index > 0) return this.goTo(this.index - 1);
+    // Started in the middle of a list: the songs before it were never handed over.
+    const current = this.loaded[0];
+    const earlier = current && !current.queued ? this.order[this.order.indexOf(current.song) - 1] : undefined;
+    if (earlier) this.start({ song: earlier, queued: false });
+    else this.seek(0);
   }
 
   seek(seconds: number): void {
@@ -126,25 +172,30 @@ export class Engine {
     this.loaded = [];
     this.source = [];
     this.order = [];
-    this.update({ song: null, playing: false, buffering: false, position: 0, duration: 0, error: '' });
+    this.index = 0;
+    this.anchor = null;
+    this.update({ song: null, from: '', upcoming: [], playing: false, buffering: false, position: 0, duration: 0, error: '' });
   }
 
   // -------------------------------------------------------------- queue
 
-  private start(song: Song): void {
+  private start(item: QueueItem): void {
+    const { song } = item;
+    const queued = this.queuedByHand();
     this.release();
-    this.arrange(song);
-    this.loaded = [song];
+    if (!item.queued) this.anchor = song;
+    this.arrange();
+    this.loaded = [item, ...queued];
     this.index = 0;
     this.finished = false;
     while (this.loaded.length <= SONGS_AHEAD) {
       const next = this.takeNext();
       if (!next) break;
-      this.loaded.push(next);
+      this.loaded.push({ song: next, queued: false });
     }
 
     const playlist = this.options.createPlaylist({
-      sources: this.loaded.map((item) => ({ uri: this.options.songUrl(item) })),
+      sources: this.loaded.map((entry) => ({ uri: this.options.songUrl(entry.song) })),
       loop: this.state.repeat === 'one' ? 'single' : 'none',
       updateInterval: 500,
     });
@@ -153,20 +204,21 @@ export class Engine {
       playlist.addListener('playlistStatusUpdate', (status) => this.onStatus(status)),
       playlist.addListener('trackChanged', ({ currentIndex }) => this.onTrack(currentIndex)),
     ];
-    this.update({ song, playing: true, buffering: true, position: 0, duration: song.duration, error: '' });
+    this.update({ song, upcoming: this.loaded.slice(1), playing: true, buffering: true, position: 0, duration: song.duration, error: '' });
     playlist.setActiveForLockScreen(true, this.lockScreenInfo(song), { showNextTrack: true, showPreviousTrack: true });
     playlist.play();
     this.watchLoading();
   }
 
-  /** Sets `order` and puts `cursor` right after `song`. */
-  private arrange(song: Song): void {
-    if (this.state.shuffle) {
-      this.order = [song, ...this.shuffled(this.source.filter((item) => item !== song))];
+  /** Sets `order` and puts `cursor` right after the last song that came from it. */
+  private arrange(): void {
+    const { anchor } = this;
+    if (this.state.shuffle && anchor) {
+      this.order = [anchor, ...this.shuffled(this.source.filter((song) => song !== anchor))];
       this.cursor = 1;
     } else {
       this.order = this.source;
-      this.cursor = this.order.indexOf(song) + 1;
+      this.cursor = anchor ? this.order.indexOf(anchor) + 1 : 0;
     }
   }
 
@@ -175,23 +227,53 @@ export class Engine {
     return this.order[this.cursor++];
   }
 
-  /** Replaces the upcoming songs without interrupting the current one. */
+  /** Works out the upcoming songs again without interrupting the current one. */
   private reorder(): void {
-    const { playlist } = this;
-    if (!playlist || this.finished) return;
-    for (let i = this.loaded.length - 1; i > this.index; i--) playlist.remove(i);
-    this.loaded.length = this.index + 1;
-    this.arrange(this.loaded[this.index]);
+    if (!this.playlist || this.finished) return;
+    this.replaceUpcoming(this.queuedByHand());
+    this.arrange();
     this.topUp();
   }
 
+  private enqueue(song: Song, position: number): void {
+    if (!this.playlist || this.finished) {
+      this.play([song], song);
+      return;
+    }
+    const upcoming = [...this.state.upcoming];
+    upcoming.splice(position, 0, { song, queued: true });
+    this.replaceUpcoming(upcoming);
+  }
+
+  private queuedByHand(): QueueItem[] {
+    return this.loaded.slice(this.index + 1).filter((item) => item.queued);
+  }
+
+  /**
+   * Takes songs off the end and adds the new ones there. The phone's own "insert" would restart
+   * the current song on iOS.
+   */
+  private replaceUpcoming(upcoming: QueueItem[]): void {
+    const { playlist } = this;
+    if (!playlist) return;
+    const first = this.index + 1;
+    let same = 0;
+    while (same < upcoming.length && this.loaded[first + same]?.song === upcoming[same].song) same++;
+    for (let i = this.loaded.length - 1; i >= first + same; i--) playlist.remove(i);
+    for (const { song } of upcoming.slice(same)) playlist.add({ uri: this.options.songUrl(song) });
+    this.loaded = [...this.loaded.slice(0, first), ...upcoming];
+    this.update({ upcoming });
+  }
+
   private topUp(): void {
-    while (this.playlist && this.loaded.length - this.index <= SONGS_AHEAD) {
+    if (!this.playlist) return;
+    while (this.loaded.length - this.index <= SONGS_AHEAD) {
       const next = this.takeNext();
-      if (!next) return;
-      this.loaded.push(next);
+      if (!next) break;
+      this.loaded.push({ song: next, queued: false });
       this.playlist.add({ uri: this.options.songUrl(next) });
     }
+    this.update({ upcoming: this.loaded.slice(this.index + 1) });
   }
 
   private goTo(index: number): void {
@@ -216,9 +298,10 @@ export class Engine {
   // -------------------------------------------------------------- events from the phone
 
   private onTrack(index: number): void {
-    const song = this.loaded[index];
+    const song = this.loaded[index]?.song;
     if (!song || (index === this.index && song === this.state.song)) return;
     this.index = index;
+    this.anchor = this.loaded.slice(0, index + 1).findLast((item) => !item.queued)?.song ?? this.anchor;
     this.update({ song, position: 0, duration: song.duration, buffering: true, error: '' });
     this.playlist?.updateLockScreenMetadata(this.lockScreenInfo(song));
     this.topUp();

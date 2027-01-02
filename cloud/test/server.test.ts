@@ -111,6 +111,33 @@ test("stores and serves covers", async () => {
   assert.equal(response.headers.get("content-type"), "image/jpeg");
 });
 
+test("keeps playlists, without losing any when several change at once", async () => {
+  const put = (name: string, body: unknown) => call(`/api/playlists/${name}`, { method: "PUT", body: JSON.stringify(body) });
+  const list = async () => ((await (await call("/api/playlists")).json()) as any).playlists;
+  assert.equal((await fetch(`${base}/api/playlists`)).status, 401);
+  assert.deepEqual(await list(), []);
+
+  const other = `${"1".repeat(64)}.m4a`;
+  const created: any = await (await put("gym", { name: " जिम ", songs: [id, other, id] })).json();
+  assert.equal(created.name, "जिम");
+  assert.deepEqual(created.songs, [id, other]);
+  const changed: any = await (await put("gym", { name: "Gym", songs: [other] })).json();
+  assert.equal(changed.createdAt, created.createdAt);
+  assert.deepEqual(await list(), [changed]);
+
+  assert.equal((await put("x", { name: " ", songs: [] })).status, 400);
+  assert.equal((await put("x", { name: "X", songs: ["../secret"] })).status, 400);
+  assert.equal((await put("x", { name: "X" })).status, 400);
+  assert.equal((await put("Not%20ok", { name: "X", songs: [] })).status, 404);
+
+  const results = await Promise.all(["a", "b", "c", "d"].map((name) => put(name, { name, songs: [] })));
+  assert.deepEqual(results.map((response) => response.status), [200, 200, 200, 200]);
+  assert.equal((await list()).length, 5);
+  assert.equal((await call("/api/playlists/gym", { method: "DELETE" })).status, 204);
+  assert.deepEqual((await list()).map((item: any) => item.id).sort(), ["a", "b", "c", "d"]);
+  assert.equal((await library()).songs.length, 0, "playlists are not listed as songs");
+});
+
 test("lists libraries larger than one page", async () => {
   await Promise.all(
     Array.from({ length: 1005 }, async (_, i) => {
