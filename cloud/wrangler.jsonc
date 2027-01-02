@@ -5,6 +5,9 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "preview_urls": false,
+  // Cloudflare needs this to build pull requests. It is empty on purpose: a preview gets no
+  // password and no bucket, so it can never reach the real music.
+  "previews": {},
   "build": { "command": "npm run build", "watch_dir": "web" },
   "assets": {
     "directory": "public",
