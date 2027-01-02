@@ -2,10 +2,12 @@
 //
 //   songs/<sha256>.<ext>   the audio file; title, artist and so on are stored as metadata on it
 //   art/<sha256>           cover images (JPEG), shared by songs that have the same cover
+//   state/playlists.json   every playlist, including the liked songs
 //
 // The website and the app send the password as a bearer token. Audio and cover links carry a
 // token derived from the password instead, because players and lock screens can't send headers.
 
+import type { Playlist } from "./playlist";
 import type { Song } from "./song";
 
 interface Env {
@@ -31,6 +33,12 @@ const MAX_TEXT_LENGTH = 200;
 
 const SONG_ID = /^([0-9a-f]{64})\.(mp3|m4a|aac|flac|wav)$/;
 const ART_ID = /^[0-9a-f]{64}$/;
+const PLAYLIST_ID = /^[a-z0-9-]{1,40}$/;
+
+const PLAYLISTS_KEY = "state/playlists.json";
+const MAX_PLAYLISTS = 500;
+const MAX_PLAYLIST_SONGS = 10_000;
+const MAX_PLAYLIST_NAME_LENGTH = 100;
 
 class HttpError extends Error {
   constructor(readonly status: number, message: string) {
@@ -90,6 +98,13 @@ async function route(request: Request, env: Env): Promise<Response> {
     if (method === "DELETE") return deleteSong(env, id);
   }
   if (kind === "art" && ART_ID.test(id) && method === "PUT") return putArt(request, env, id);
+  if (kind === "playlists" && id === "" && method === "GET") {
+    return json({ playlists: (await readPlaylists(env)).playlists });
+  }
+  if (kind === "playlists" && PLAYLIST_ID.test(id)) {
+    if (method === "PUT") return putPlaylist(request, env, id);
+    if (method === "DELETE") return deletePlaylist(env, id);
+  }
   throw new HttpError(404, "Not found.");
 }
 
@@ -182,6 +197,57 @@ async function putChecked(
     }
     throw error;
   }
+}
+
+// ---------------------------------------------------------------- playlists
+
+async function readPlaylists(env: Env): Promise<{ playlists: Playlist[]; etag: string | null }> {
+  const object = await env.BUCKET.get(PLAYLISTS_KEY);
+  return object ? { playlists: await object.json<Playlist[]>(), etag: object.etag } : { playlists: [], etag: null };
+}
+
+/** Writes only if nobody else changed the file since it was read, and starts over if they did. */
+async function changePlaylists(env: Env, change: (playlists: Playlist[]) => Playlist[]): Promise<void> {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const { playlists, etag } = await readPlaylists(env);
+    const saved = await env.BUCKET.put(PLAYLISTS_KEY, JSON.stringify(change(playlists)), {
+      httpMetadata: { contentType: "application/json" },
+      onlyIf: etag ? { etagMatches: etag } : { etagDoesNotMatch: "*" },
+    });
+    if (saved) return;
+    await new Promise((resolve) => setTimeout(resolve, Math.random() * 50 * (attempt + 1)));
+  }
+  throw new HttpError(409, "Your playlists were being changed somewhere else. Try again.");
+}
+
+/** Creates the playlist, or replaces its name and songs. */
+async function putPlaylist(request: Request, env: Env, id: string): Promise<Response> {
+  const given = await request.json<Record<string, unknown>>().catch(() => null);
+  const name = typeof given?.name === "string" ? [...given.name.trim()].slice(0, MAX_PLAYLIST_NAME_LENGTH).join("") : "";
+  if (!name) throw new HttpError(400, "A playlist needs a name.");
+  const songs = given?.songs;
+  if (!Array.isArray(songs) || !songs.every((song) => typeof song === "string" && SONG_ID.test(song))) {
+    throw new HttpError(400, "The list of songs is missing or damaged.");
+  }
+  if (songs.length > MAX_PLAYLIST_SONGS) throw new HttpError(400, "That playlist is too long.");
+
+  const now = Date.now();
+  let playlist: Playlist = { id, name, songs: [...new Set(songs)], createdAt: now, updatedAt: now };
+  await changePlaylists(env, (playlists) => {
+    const index = playlists.findIndex((item) => item.id === id);
+    if (index < 0) {
+      if (playlists.length >= MAX_PLAYLISTS) throw new HttpError(400, "You have too many playlists.");
+      return [...playlists, playlist];
+    }
+    playlist = { ...playlist, createdAt: playlists[index].createdAt };
+    return playlists.with(index, playlist);
+  });
+  return json(playlist);
+}
+
+async function deletePlaylist(env: Env, id: string): Promise<Response> {
+  await changePlaylists(env, (playlists) => playlists.filter((item) => item.id !== id));
+  return new Response(null, { status: 204 });
 }
 
 // ---------------------------------------------------------------- metadata

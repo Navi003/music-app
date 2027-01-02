@@ -67,6 +67,7 @@ test('hands over a few songs at a time and keeps topping up to the end', () => {
   engine.toggle();
   assert.equal(engine.state.song!.id, 's0');
   assert.equal(native().playing, true);
+  engine.stop();
 });
 
 test('repeat all goes round, and turning it off stops at the end again', () => {
@@ -81,6 +82,7 @@ test('repeat all goes round, and turning it off stops at the end again', () => {
   engine.setRepeat('off');
   assert.equal(native().loop, 'none');
   assert.deepEqual(native().uris, ['s1', 's2', 's0', 's1', 's2']);
+  engine.stop();
 });
 
 test('shuffle keeps the current song, plays every song once, and can be undone', () => {
@@ -94,6 +96,7 @@ test('shuffle keeps the current song, plays every song once, and can be undone',
   assert.equal(new Set(upcoming).size, 20);
   engine.setShuffle(false);
   assert.deepEqual(native().uris.slice(1), songs.slice(6).map((song) => song.id));
+  engine.stop();
 });
 
 test('stays "playing" while a song loads, and follows the lock screen', () => {
@@ -139,4 +142,47 @@ test('tidies the server address', () => {
   assert.equal(cleanAddress(' My-Music.me.workers.dev/ '), 'https://my-music.me.workers.dev');
   assert.equal(cleanAddress('https://a.dev/library?x'), 'https://a.dev');
   assert.equal(cleanAddress('hello'), null);
+});
+
+test('queued songs play first, survive shuffle, and the list goes on where it was', () => {
+  const { songs, engine, native, made } = setup(10);
+  engine.play(songs, songs[2], 'Road trip');
+  engine.addToQueue(songs[8]);
+  engine.addToQueue(songs[9]);
+  engine.playNext(songs[0]);
+  assert.equal(made.length, 1, 'the music is not interrupted');
+  assert.deepEqual(native().uris.slice(0, 6), ['s2', 's0', 's8', 's9', 's3', 's4']);
+  assert.deepEqual(engine.state.upcoming.map((item) => item.song.id), native().uris.slice(1));
+  assert.equal(engine.state.from, 'Road trip');
+
+  native().move(1);
+  engine.setShuffle(true);
+  assert.deepEqual(native().uris.slice(1, 4), ['s0', 's8', 's9']);
+  engine.setShuffle(false);
+  assert.deepEqual(native().uris.slice(1, 6), ['s0', 's8', 's9', 's3', 's4']);
+
+  engine.play(songs, songs[5]);
+  assert.deepEqual(native().uris.slice(0, 4), ['s5', 's8', 's9', 's6']);
+  engine.removeUpcoming(0);
+  engine.clearQueue();
+  assert.deepEqual(native().uris, ['s5', 's6', 's7', 's8', 's9']);
+  engine.skipToUpcoming(1);
+  assert.equal(engine.state.song!.id, 's7');
+  engine.stop();
+});
+
+test('previous reaches songs before the one the music was started with', () => {
+  const { songs, engine, native } = setup(5);
+  engine.play(songs, songs[3]);
+  engine.previous();
+  assert.equal(engine.state.song!.id, 's2');
+  assert.deepEqual(native().uris, ['s2', 's3', 's4']);
+  engine.stop();
+});
+
+test('queueing with nothing playing starts the song', () => {
+  const { songs, engine } = setup(3);
+  engine.addToQueue(songs[1]);
+  assert.equal(engine.state.song!.id, 's1');
+  engine.stop();
 });

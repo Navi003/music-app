@@ -1,65 +1,73 @@
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { DarkTheme, NavigationContainer } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, type ComponentType } from 'react';
 import { ActivityIndicator, AppState, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { ConnectScreen } from './src/ConnectScreen';
-import { forgetConnection, readConnection, saveConnection } from './src/credentials';
-import { LibraryScreen } from './src/LibraryScreen';
-import { engine, setPlayerLibrary } from './src/player';
-import { loadLibrary, WrongPassword, type Connection, type Library } from './src/server';
+import { connect, openLibrary, refresh, useLibrary } from './src/library';
+import { navigation, type RootStack, type Tabs, type TabStack } from './src/navigation';
+import { engine } from './src/player';
+import { AddSongsScreen } from './src/screens/AddSongsScreen';
+import { CollectionScreen } from './src/screens/CollectionScreen';
+import { ConnectScreen } from './src/screens/ConnectScreen';
+import { EditPlaylistScreen } from './src/screens/EditPlaylistScreen';
+import { HomeScreen } from './src/screens/HomeScreen';
+import { LibraryScreen } from './src/screens/LibraryScreen';
+import { PlayerScreen } from './src/screens/PlayerScreen';
+import { QueueScreen } from './src/screens/QueueScreen';
+import { SearchScreen } from './src/screens/SearchScreen';
+import { SheetScreen } from './src/screens/SheetScreen';
 import { colors } from './src/theme';
+import { TabBar } from './src/ui/TabBar';
+
+const Root = createNativeStackNavigator<RootStack>();
+const Tab = createBottomTabNavigator<Tabs>();
+const Stack = createNativeStackNavigator<TabStack>();
+
+const theme = {
+  ...DarkTheme,
+  colors: { ...DarkTheme.colors, background: colors.background, card: colors.background, text: colors.text, primary: colors.accent },
+};
+
+const tabScreen = (First: ComponentType) =>
+  function TabScreen() {
+    return (
+      <Stack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+        <Stack.Screen name="Root" component={First} />
+        {/* Going from a song to its album opens a new screen instead of changing this one. */}
+        <Stack.Screen name="Collection" component={CollectionScreen} getId={({ params }) => `${params.kind} ${params.id}`} />
+      </Stack.Navigator>
+    );
+  };
+const HomeTab = tabScreen(HomeScreen);
+const SearchTab = tabScreen(SearchScreen);
+const LibraryTab = tabScreen(LibraryScreen);
+
+const Main = () => (
+  <Tab.Navigator screenOptions={{ headerShown: false }} tabBar={(props) => <TabBar {...props} />}>
+    <Tab.Screen name="Home" component={HomeTab} />
+    <Tab.Screen name="Search" component={SearchTab} />
+    <Tab.Screen name="Library" component={LibraryTab} />
+  </Tab.Navigator>
+);
 
 export default function App() {
-  const [ready, setReady] = useState(false);
-  const [connection, setConnection] = useState<Connection | null>(null);
-  const [library, setLibrary] = useState<Library | null>(null);
-  const [error, setError] = useState('');
+  const ready = useLibrary((library) => library.ready);
+  const connected = useLibrary((library) => library.connection !== null);
 
   useEffect(() => {
-    readConnection().then((saved) => {
-      setConnection(saved);
-      setReady(true);
-    });
-  }, []);
-
-  const refresh = useCallback(async () => {
-    if (!connection) return;
-    try {
-      const next = await loadLibrary(connection);
-      setPlayerLibrary(next);
-      setLibrary(next);
-      setError('');
-    } catch (problem) {
-      if (problem instanceof WrongPassword) setConnection(null);
-      else setError((problem as Error).message);
-    }
-  }, [connection]);
-
-  // Also reload when the app is opened again, so songs just added on the computer show up.
-  useEffect(() => {
-    void refresh();
+    void openLibrary();
+    // Also reload when the app is opened again, so songs just added on the computer show up.
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') void refresh();
     });
     return () => subscription.remove();
-  }, [refresh]);
+  }, []);
 
-  async function connect(next: Connection) {
-    const loaded = await loadLibrary(next);
-    await saveConnection(next);
-    setPlayerLibrary(loaded);
-    setLibrary(loaded);
-    setError('');
-    setConnection(next);
-  }
-
-  async function disconnect() {
-    engine.stop();
-    await forgetConnection();
-    setPlayerLibrary(null);
-    setLibrary(null);
-    setConnection(null);
-  }
+  useEffect(() => {
+    if (ready && !connected) engine.stop();
+  }, [ready, connected]);
 
   return (
     <SafeAreaProvider style={styles.app}>
@@ -68,8 +76,22 @@ export default function App() {
         <View style={styles.center}>
           <ActivityIndicator color={colors.accent} />
         </View>
-      ) : connection ? (
-        <LibraryScreen library={library} error={error} onRefresh={refresh} onDisconnect={disconnect} />
+      ) : connected ? (
+        <NavigationContainer ref={navigation} theme={theme} documentTitle={{ enabled: false }}>
+          <Root.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+            <Root.Screen name="Main" component={Main} />
+            <Root.Screen name="Player" component={PlayerScreen} options={{ presentation: 'modal' }} />
+            <Root.Screen name="Queue" component={QueueScreen} options={{ presentation: 'modal' }} />
+            <Root.Screen name="AddSongs" component={AddSongsScreen} options={{ presentation: 'modal' }} />
+            {/* Swiping down would get in the way of dragging songs. */}
+            <Root.Screen name="EditPlaylist" component={EditPlaylistScreen} options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
+            <Root.Screen
+              name="Sheet"
+              component={SheetScreen}
+              options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }}
+            />
+          </Root.Navigator>
+        </NavigationContainer>
       ) : (
         <ConnectScreen onConnect={connect} />
       )}
